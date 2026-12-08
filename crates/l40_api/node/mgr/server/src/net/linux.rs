@@ -68,7 +68,8 @@ pub fn setup_host_veth(
 pub fn setup_namespace_links(ns: &str, net: &NetId) -> Result<(), NetworkOpError> {
     let net = NetId::from_slot(net.slot);
     run_in_netns(ns, move || {
-        create_persistent_tap(TAP_DEVICE).map_err(NetworkOpError::transient)?;
+        create_persistent_tap(TAP_DEVICE, Some(super::sandbox_uid_for_slot(net.slot)))
+            .map_err(NetworkOpError::transient)?;
         configure_namespace_links(&net)
     })
 }

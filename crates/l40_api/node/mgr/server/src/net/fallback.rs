@@ -39,7 +39,10 @@ pub fn setup_namespace_links(ns: &str, net: &NetId) -> Result<(), NetworkOpError
             format!("addr add {} dev {}", net.vpeer_ip(), net.vpeer()),
             format!("link set {} up", net.vpeer()),
             "link set lo up".to_string(),
-            format!("tuntap add dev {TAP_DEVICE} mode tap"),
+            format!(
+                "tuntap add dev {TAP_DEVICE} mode tap user {}",
+                super::sandbox_uid_for_slot(net.slot)
+            ),
             format!("addr add {TAP_IP} dev {TAP_DEVICE}"),
             format!("link set {TAP_DEVICE} up"),
             format!("route add {} dev {}", net.sveth_ip_bare(), net.vpeer()),

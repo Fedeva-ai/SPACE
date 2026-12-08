@@ -977,7 +977,11 @@ fn setns_file(file: &fs::File) -> Result<(), String> {
 /// Creates the persistent TAP device `name` in the calling thread's network
 /// namespace. It outlives the descriptor that created it, until something
 /// deletes the link.
-pub fn create_persistent_tap(name: &str) -> Result<(), String> {
+///
+/// `owner` is the UID that will attach to the device (the jailed Firecracker).
+/// Linux 7.0 refuses an unprivileged TUNSETIFF on a device with neither owner
+/// nor group set (older kernels allowed it), so the owner must be recorded.
+pub fn create_persistent_tap(name: &str, owner: Option<u32>) -> Result<(), String> {
     check_tap_name(name)?;
 
     let tun = fs::OpenOptions::new()
@@ -1005,6 +1009,17 @@ pub fn create_persistent_tap(name: &str) -> Result<(), String> {
             "failed to create tap device {name}: {}",
             io::Error::last_os_error()
         ));
+    }
+
+    if let Some(uid) = owner {
+        // SAFETY: `tun` is the fd returned by TUNSETIFF above; TUNSETOWNER
+        // takes the owner UID by value.
+        if unsafe { libc::ioctl(tun.as_raw_fd(), libc::TUNSETOWNER, uid as libc::c_ulong) } != 0 {
+            return Err(format!(
+                "failed to set owner {uid} of tap device {name}: {}",
+                io::Error::last_os_error()
+            ));
+        }
     }
 
     let persist: libc::c_int = 1;

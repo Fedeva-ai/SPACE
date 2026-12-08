@@ -47,6 +47,11 @@ loopDeviceTarget: ""
 
 # Optional per-rootfs operations/s ceiling; empty retains saved assignments.
 diskIoMaxOperationsPerSec: ""
+# Per-sandbox Firecracker cgroup ceiling in MiB, guest memory plus host-process
+# headroom (SPACE_NODEMGR_SANDBOX_CGROUP_MEMORY_MIB, docs/configuration.md).
+# Empty keeps node-manager's default of 8320 (8 GiB guest + 128 MiB headroom).
+# Fedeva: 16 GiB guest + 128 MiB, for sandboxes sized like our Blaxel VMs.
+sandboxCgroupMemoryMib: "16512"
 
 # SPACE_NODEMGR_FIREWALL_RULES_SYNC_ENABLED on worker node-managers
 # (docs/configuration.md). Empty renders nothing and null renders it with an

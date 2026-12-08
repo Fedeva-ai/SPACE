@@ -1,0 +1,29 @@
+[package]
+name = "fedeva-space-key-broker-svc"
+description = "Fedeva's intermediate-key broker for SPACE: AES-256-GCM under a root key, tenant-bound, revocable"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aes-gcm = { workspace = true }
+anyhow = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
+prost-types = { workspace = true }
+rand = { workspace = true }
+subtle = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "fs"] }
+tonic = { workspace = true, features = ["tls-aws-lc"] }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v7"] }
+zeroize = { workspace = true }
+
+# internal
+pplx-space-credential-provider-client = { workspace = true }
+pplx-space-service-host = { workspace = true }

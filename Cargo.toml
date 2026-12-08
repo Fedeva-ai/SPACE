@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/fedeva/key_broker/svc",
     "crates/l50_app/api/svc",
     "crates/l50_app/build/mgr/cli",
     "crates/l50_app/internal/api/svc",

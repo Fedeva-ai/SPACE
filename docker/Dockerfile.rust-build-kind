@@ -118,7 +118,8 @@ RUN hooks="$(cat test-hook-features)" && \
       --bin space-template-publish \
       --bin space-data-plane-svc \
       --bin space-cluster-controller \
-      --bin space-mock-branching-key-provider-svc
+      --bin space-mock-branching-key-provider-svc \
+      --bin fedeva-space-key-broker-svc
 
 # The guest's spaced is cooked and built on its own, without the Datadog and
 # OTLP exporters the host services enable, as the production worker image
@@ -201,7 +202,8 @@ RUN cargo build --locked --release ${SPACE_KIND_CARGO_EXCLUDE:+--workspace --exc
       --bin space-template-publish \
       --bin space-data-plane-svc \
       --bin space-cluster-controller \
-      --bin space-mock-branching-key-provider-svc
+      --bin space-mock-branching-key-provider-svc \
+      --bin fedeva-space-key-broker-svc
 
 # The guest's spaced, on its own as in the cook stage above.
 RUN cargo build --locked --release \
@@ -262,3 +264,5 @@ COPY --from=build /workspace/target/release/space-cluster-controller /artifacts/
 # credential-manager authority uses (space-kind-key-broker); no production
 # image copies it.
 COPY --from=build /workspace/target/release/space-mock-branching-key-provider-svc /artifacts/bin/space-mock-branching-key-provider-svc
+# Fedeva: the real intermediate-key broker (crates/fedeva/key_broker/svc, docker/Dockerfile.fedeva-key-broker).
+COPY --from=build /workspace/target/release/fedeva-space-key-broker-svc /artifacts/bin/fedeva-space-key-broker-svc

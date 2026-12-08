@@ -2188,6 +2188,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "fedeva-space-key-broker-svc"
+version = "0.8.2"
+dependencies = [
+ "aes-gcm",
+ "anyhow",
+ "clap",
+ "pplx-space-credential-provider-client",
+ "pplx-space-service-host",
+ "prost-types",
+ "rand 0.10.2",
+ "subtle",
+ "tokio",
+ "tonic",
+ "tracing",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "ferroid"
 version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

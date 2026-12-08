@@ -1,0 +1,15 @@
+# Fedeva's intermediate-key broker (crates/fedeva/key_broker/svc): AES-256-GCM under a root key,
+# tenant-bound, revocable. Replaces the Kind fixture (Dockerfile.kind-key-broker) outside Kind.
+ARG SPACE_RUST_BUILD_IMAGE=space-rust-build-kind:local
+FROM ${SPACE_RUST_BUILD_IMAGE} AS rust-build
+
+FROM public.ecr.aws/docker/library/debian:bookworm-slim
+RUN groupadd --system --gid 65532 space-key-broker \
+    && useradd --system --uid 65532 --gid 65532 --no-create-home --shell /usr/sbin/nologin space-key-broker
+ARG SPACE_GIT_SHA=unknown
+LABEL org.opencontainers.image.revision="${SPACE_GIT_SHA}"
+LABEL org.opencontainers.image.title="fedeva-space-key-broker"
+COPY --from=rust-build /artifacts/bin/fedeva-space-key-broker-svc /usr/local/bin/fedeva-space-key-broker-svc
+USER space-key-broker
+EXPOSE 8443
+ENTRYPOINT ["/usr/local/bin/fedeva-space-key-broker-svc"]

@@ -53,6 +53,12 @@ diskIoMaxOperationsPerSec: ""
 # Fedeva: 16 GiB guest + 128 MiB, for sandboxes sized like our Blaxel VMs.
 sandboxCgroupMemoryMib: "16512"
 
+# Host memory kept outside the parent sandbox cgroup /space, in MiB
+# (SPACE_NODEMGR_SANDBOX_CGROUP_PARENT_MEMORY_RESERVE_MIB, docs/configuration.md).
+# Empty keeps node-manager's default of 10% of host RAM. Fedeva: a node that also
+# runs the control plane needs more than 10% beside its sandboxes.
+sandboxCgroupParentMemoryReserveMib: ""
+
 # SPACE_NODEMGR_FIREWALL_RULES_SYNC_ENABLED on worker node-managers
 # (docs/configuration.md). Empty renders nothing and null renders it with an
 # empty value; either leaves it off. On, a worker launches sandboxes unchecked

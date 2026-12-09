@@ -255,6 +255,13 @@ spec:
             - name: SPACE_NODEMGR_SANDBOX_CGROUP_MEMORY_MIB
               value: {{ .Values.sandboxCgroupMemoryMib | quote }}
             {{- end }}
+            {{- if ne (toString .Values.sandboxCgroupParentMemoryReserveMib) "" }}
+            {{- if not (regexMatch "^[1-9][0-9]*$" (toString .Values.sandboxCgroupParentMemoryReserveMib)) }}
+            {{- fail "sandboxCgroupParentMemoryReserveMib must be a positive integer or empty" }}
+            {{- end }}
+            - name: SPACE_NODEMGR_SANDBOX_CGROUP_PARENT_MEMORY_RESERVE_MIB
+              value: {{ .Values.sandboxCgroupParentMemoryReserveMib | quote }}
+            {{- end }}
             {{- /* Workers only, and only when set (values.yaml). */}}
             {{- if and (eq (include "space-node-service.role" .) "worker") (ne (toString .Values.firewallRulesSyncEnabled) "") }}
             - name: SPACE_NODEMGR_FIREWALL_RULES_SYNC_ENABLED

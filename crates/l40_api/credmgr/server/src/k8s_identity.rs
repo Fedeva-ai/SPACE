@@ -35,7 +35,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use base64::{Engine, engine::general_purpose};
 use futures_util::FutureExt;
 use k8s_openapi::api::authentication::v1::{TokenReview, TokenReviewSpec, TokenReviewStatus};
-use k8s_openapi::api::core::v1::Pod;
+use k8s_openapi::api::core::v1::{Node, Pod};
 use kube::api::PostParams;
 use kube::runtime::{
     reflector::{self, ObjectRef, Store},
@@ -255,6 +255,9 @@ pub struct CredmgrTokenReviewer {
     review_limiter: Arc<tokio::sync::Semaphore>,
     rate_limiter: Arc<ReviewRateLimiter>,
     pods: Store<Pod>,
+    /// Fedeva: the cluster's nodes, for a host-network caller on another node
+    /// ([`node_host_overlay_ips`]). `None` keeps upstream's pod-IP-only check.
+    nodes: Option<Store<Node>>,
     database_pool: Db,
 }
 
@@ -272,9 +275,19 @@ impl CredmgrTokenReviewer {
             writer,
             pod_api,
             watcher::Config::default(),
+            shutdown.clone(),
+        );
+        let (nodes, node_writer) = reflector::store();
+        pplx_space_kube_client::spawn_reflector(
+            "credential-manager caller nodes",
+            node_writer,
+            kube::Api::<Node>::all(client.clone()),
+            watcher::Config::default(),
             shutdown,
         );
-        Self::from_parts(config, kube::Api::all(client), pods, database_pool)
+        let mut reviewer = Self::from_parts(config, kube::Api::all(client), pods, database_pool);
+        reviewer.nodes = Some(nodes);
+        reviewer
     }
 
     /// Builds the verdict cache and the review limits from `config` around an
@@ -295,6 +308,7 @@ impl CredmgrTokenReviewer {
             review_limiter,
             rate_limiter,
             pods,
+            nodes: None,
             database_pool,
         }
     }
@@ -323,7 +337,10 @@ impl CredmgrTokenReviewer {
                 "node_identity",
                 self.check_node_registration(caller.node()).await,
             ),
-            ("peer_ip", pod.and_then(|pod| check_peer_ip(pod, peer))),
+            (
+                "peer_ip",
+                pod.and_then(|pod| check_peer_ip(pod, self.node_of(pod).as_deref(), peer)),
+            ),
         ];
         let mut failure = None;
         for (check, result) in checks {
@@ -348,6 +365,16 @@ impl CredmgrTokenReviewer {
         self.pods
             .get(&ObjectRef::new(name.as_str()).within(self.config.namespace()))
             .ok_or_else(|| Status::permission_denied("pod_not_found"))
+    }
+
+    /// The caller pod's node, if the node reflector has synced; never waits.
+    fn node_of(&self, pod: &Pod) -> Option<Arc<Node>> {
+        let nodes = self.nodes.as_ref()?;
+        if !matches!(nodes.wait_until_ready().now_or_never(), Some(Ok(()))) {
+            return None;
+        }
+        let name = pod.spec.as_ref()?.node_name.as_deref()?;
+        nodes.get(&ObjectRef::new(name))
     }
 
     async fn check_node_registration(&self, node: &K8sNodeIdentity) -> Result<(), Status> {
@@ -776,10 +803,18 @@ fn check_pod_running(pod: &Pod) -> Result<(), Status> {
     Ok(())
 }
 
-fn check_peer_ip(pod: &Pod, peer: Option<IpAddr>) -> Result<(), Status> {
+fn check_peer_ip(pod: &Pod, node: Option<&Node>, peer: Option<IpAddr>) -> Result<(), Status> {
     let peer = peer
         .map(normalize_ip)
         .ok_or_else(|| Status::permission_denied("peer_address_missing"))?;
+    let host_network = pod
+        .spec
+        .as_ref()
+        .and_then(|spec| spec.host_network)
+        .unwrap_or(false);
+    if host_network && node.is_some_and(|node| node_host_overlay_ips(node).contains(&peer)) {
+        return Ok(());
+    }
     let matches = pod
         .status
         .as_ref()
@@ -795,6 +830,39 @@ fn check_peer_ip(pod: &Pod, peer: Option<IpAddr>) -> Result<(), Status> {
         return Err(Status::permission_denied("peer_ip_mismatch"));
     }
     Ok(())
+}
+
+/// Fedeva: the addresses a node's host network namespace uses inside its own
+/// pod range: the range's first address (flannel's tunnel interface) and the
+/// next (the `cni0` bridge). A host-network caller on another node reaches the
+/// authority over flannel's WireGuard, which forwards only sources from the
+/// sending node's pod range, so kube-proxy's masquerade gives it the tunnel's
+/// address instead of the node IP. Only the node itself sends from these, so
+/// for a host-network pod they are as much its own as the node IP.
+fn node_host_overlay_ips(node: &Node) -> Vec<IpAddr> {
+    let Some(spec) = node.spec.as_ref() else {
+        return Vec::new();
+    };
+    let cidrs = match (&spec.pod_cidrs, &spec.pod_cidr) {
+        (Some(cidrs), _) if !cidrs.is_empty() => cidrs.clone(),
+        (_, Some(cidr)) => vec![cidr.clone()],
+        _ => Vec::new(),
+    };
+    cidrs
+        .iter()
+        .filter_map(|cidr| cidr.split_once('/')?.0.parse::<IpAddr>().ok())
+        .flat_map(|network| match network {
+            IpAddr::V4(v4) => {
+                let first = u32::from(v4);
+                [first, first.wrapping_add(1)].map(|ip| IpAddr::V4(ip.into()))
+            }
+            IpAddr::V6(v6) => {
+                let first = u128::from(v6);
+                [first, first.wrapping_add(1)].map(|ip| IpAddr::V6(ip.into()))
+            }
+        })
+        .map(normalize_ip)
+        .collect()
 }
 
 fn normalize_ip(ip: IpAddr) -> IpAddr {

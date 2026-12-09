@@ -792,3 +792,66 @@ async fn cached_identity_tracks_postgres_registration() {
         "node registration is never part of the token cache"
     );
 }
+
+fn node_with_pod_cidr(cidr: &str) -> Node {
+    serde_json::from_value(serde_json::json!({
+        "metadata": {"name": TEST_NODE_NAME},
+        "spec": {"podCIDR": cidr, "podCIDRs": [cidr]}
+    }))
+    .unwrap()
+}
+
+fn host_network_pod() -> Pod {
+    let mut pod = pod();
+    pod.spec = Some(
+        serde_json::from_value(serde_json::json!({
+            "nodeName": TEST_NODE_NAME,
+            "hostNetwork": true,
+            "containers": []
+        }))
+        .unwrap(),
+    );
+    pod
+}
+
+#[test]
+fn host_network_caller_may_use_its_nodes_overlay_addresses() {
+    let node = node_with_pod_cidr("10.42.1.0/24");
+    let pod = host_network_pod();
+    for peer in ["10.42.1.0", "10.42.1.1", "10.0.0.2"] {
+        check_peer_ip(&pod, Some(&node), Some(peer.parse().unwrap())).unwrap();
+    }
+    for peer in ["10.42.1.2", "10.42.0.0", "10.42.0.1"] {
+        let error = check_peer_ip(&pod, Some(&node), Some(peer.parse().unwrap())).unwrap_err();
+        assert_eq!(error.message(), "peer_ip_mismatch", "{peer}");
+    }
+    let error = check_peer_ip(&pod, None, Some("10.42.1.0".parse().unwrap())).unwrap_err();
+    assert_eq!(error.message(), "peer_ip_mismatch");
+}
+
+#[test]
+fn pod_network_caller_never_uses_its_nodes_overlay_addresses() {
+    let node = node_with_pod_cidr("10.42.1.0/24");
+    let mut pod = host_network_pod();
+    pod.spec.as_mut().unwrap().host_network = Some(false);
+    for peer in ["10.42.1.0", "10.42.1.1"] {
+        let error = check_peer_ip(&pod, Some(&node), Some(peer.parse().unwrap())).unwrap_err();
+        assert_eq!(error.message(), "peer_ip_mismatch", "{peer}");
+    }
+    check_peer_ip(&pod, Some(&node), Some("10.0.0.2".parse().unwrap())).unwrap();
+}
+
+#[test]
+fn overlay_addresses_of_a_node_without_pod_range_are_empty() {
+    let node: Node =
+        serde_json::from_value(serde_json::json!({"metadata": {"name": "n"}})).unwrap();
+    assert!(node_host_overlay_ips(&node).is_empty());
+    let dual = node_with_pod_cidr("fd00:42:1::/64");
+    assert_eq!(
+        node_host_overlay_ips(&dual),
+        vec![
+            "fd00:42:1::".parse::<IpAddr>().unwrap(),
+            "fd00:42:1::1".parse().unwrap()
+        ]
+    );
+}

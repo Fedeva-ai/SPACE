@@ -300,6 +300,9 @@ fi
 KERNEL_FORMAT="${SPACE_SEED_KERNEL_FORMAT:-vmlinux}"
 KERNEL_VERSION="${SPACE_SEED_KERNEL_VERSION:-}"
 KERNEL_DIGEST="${SPACE_SEED_KERNEL_DIGEST:-}"
+# Optional balloon device for VMs that cold boot from this seed (TemplateMetadata.balloon), as
+# JSON, e.g. {"mode": "report"} for free-page reporting. Empty: no balloon, as before.
+BALLOON_JSON="${SPACE_SEED_BALLOON:-}"
 KERNEL_COMPONENT=""
 if [[ -n "$KERNEL_VERSION" && -z "$KERNEL_DIGEST" ]] ||
   [[ -z "$KERNEL_VERSION" && -n "$KERNEL_DIGEST" ]]; then
@@ -972,6 +975,7 @@ cat > "${OUTPUT}/metadata.json" <<EOF
   "arch": "${ARCH}",
   "spaced_version": "${SPACED_VERSION}",
   "spaced_compatibility_family": "${SPACED_COMPATIBILITY_FAMILY}",
+  ${BALLOON_JSON:+\"balloon\": ${BALLOON_JSON},}
   "recipe": "",
   "steps_count": 0,
   "vcpu": 0,

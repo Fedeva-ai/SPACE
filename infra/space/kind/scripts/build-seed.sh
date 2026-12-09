@@ -279,6 +279,7 @@ inputs_hash=$( (
       "$SEED_DIR/rootfs-builder.sh" "$SEED_DIR/Dockerfile" \
       "$SEED_RECIPE" "$SSH_DIR/sandbox_ed25519.pub"
   echo "$SEED_RUNTIME_VERSION $SEED_STATE_FORMAT_VERSION $SEED_KERNEL_VERSION $SEED_KERNEL_DIGEST"
+  echo "${SPACE_SEED_BALLOON:-}"
 ) | sha256sum | awk '{print $1}')
 stamp="$OUT_DIR/.inputs-sha256"
 if [[ "${SPACE_SEED_REBUILD:-0}" != "1" \
@@ -308,6 +309,7 @@ docker run --rm --privileged \
   -e "SPACE_SEED_STATE_FORMAT_VERSION=$SEED_STATE_FORMAT_VERSION" \
   -e "SPACE_SEED_KERNEL_VERSION=$SEED_KERNEL_VERSION" \
   -e "SPACE_SEED_KERNEL_DIGEST=$SEED_KERNEL_DIGEST" \
+  -e "SPACE_SEED_BALLOON=${SPACE_SEED_BALLOON:-}" \
   -e SPACE_SEED_REUSE_SIGNED_CHECKSUMS=1 \
   space-seed-builder:local --id seed --force
 

@@ -359,3 +359,8 @@ firewallRules:
 # `scripts/tests/test_node_drain_activation_parity.py` is what holds them
 # equal.
 nodeCensusResidency: "true"
+
+# Further environment for the api container, as a list of EnvVar objects, for
+# settings this chart has no value for (e.g. SPACE_NATIVE_ORG_SANDBOX_LIMIT,
+# docs/configuration.md). Rendered after the chart's own variables.
+extraEnv: []

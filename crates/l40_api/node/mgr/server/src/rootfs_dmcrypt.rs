@@ -81,10 +81,19 @@ pub(crate) mod fork;
 /// dm-snapshot persistent-store header + first metadata area.
 const FRESH_COW_ZERO_PREFIX_BYTES: u64 = 4 * 1024 * 1024;
 
-/// dm-snapshot chunk size in 512-byte sectors. 8 sectors = 4 KiB = the ext4
-/// block size, so one guest block write dirties exactly one COW chunk with no
-/// read-modify-write amplification.
-const SNAPSHOT_CHUNK_SECTORS: u64 = 8;
+/// dm-snapshot chunk size in 512-byte sectors for a FRESH COW: 64 sectors =
+/// 32 KiB. Every new exception costs a metadata commit with a flush, and with
+/// the COW on a loop over a btrfs file each flush is a btrfs log commit, so
+/// with 4 KiB chunks seven sandboxes unpacking /usr at once drained 64 MB/s;
+/// with 32 KiB, 151 MB/s, and sequential writes went from 72 to 213 MB/s. The
+/// COW grew by the same amount at both sizes there (ext4 writes new files
+/// contiguously). The cost is the first write to a chunk the guest never wrote
+/// before: scattered 4 KiB writes copy the whole chunk, 3.5× slower and up to
+/// 7× the COW space in the worst case (each write in its own chunk).
+/// A restored COW keeps the size its persistent header records: the kernel
+/// takes the header's chunk size over the table's, so this applies only to
+/// fresh creates.
+const SNAPSHOT_CHUNK_SECTORS: u64 = 64;
 
 /// Fixed additive headroom for the COW backing file on top of the rootfs
 /// size: covers the LUKS2 header (up to ~16 MiB) plus slack. Combined with the

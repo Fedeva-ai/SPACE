@@ -87,7 +87,7 @@ fn snapshot_table_is_well_formed() {
     let t = snapshot_table(262144, "/dev/loop5", "/dev/mapper/sbxroot-x-cow");
     assert_eq!(
         t,
-        "0 262144 snapshot /dev/loop5 /dev/mapper/sbxroot-x-cow P 8"
+        "0 262144 snapshot /dev/loop5 /dev/mapper/sbxroot-x-cow P 64"
     );
 }
 

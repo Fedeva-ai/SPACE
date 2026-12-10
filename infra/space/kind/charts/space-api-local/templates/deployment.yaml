@@ -310,6 +310,9 @@ spec:
             - name: SPACE_CLUSTER_API_AUTH_ALLOWED_SERVICE_ACCOUNTS
               value: {{ join "," .Values.ingressActivation.allowedServiceAccounts | quote }}
             {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           ports:
             {{- if $shared }}
             - name: activation

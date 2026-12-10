@@ -42,6 +42,7 @@ fn cold_boot_adapters_preserve_resources_and_choose_their_device_model() {
             RuntimeKind::Firecracker => {
                 assert_eq!(config["machine-config"]["vcpu_count"], 2);
                 assert_eq!(config["drives"][0]["path_on_host"], "/rootfs.ext4");
+                assert_eq!(config["drives"][0]["io_engine"], "Async");
                 assert_eq!(config["vsock"]["uds_path"], "/v.sock");
                 assert_eq!(config["network-interfaces"][0]["host_dev_name"], "tap0");
                 (

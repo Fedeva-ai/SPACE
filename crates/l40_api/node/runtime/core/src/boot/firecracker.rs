@@ -21,6 +21,16 @@ pub(super) fn configuration(input: &GuestBoot<'_>) -> Value {
         ("path_on_host", json!("/rootfs.ext4")),
         ("is_root_device", json!(true)),
         ("is_read_only", json!(false)),
+        // io_uring instead of Firecracker's default synchronous engine. With
+        // `Sync`, the VMM thread itself writes into the host's page cache, so
+        // when the host throttles dirty pages (many sandboxes writing at once
+        // on a loop-backed /space/cache) that thread blocks for seconds: the
+        // API socket and vsock stall, health probes time out and command
+        // streams break. With `Async` a blocked write waits in the kernel's
+        // io_uring workers and the VMM thread keeps serving the other devices.
+        // Snapshots drain in-flight requests first; a restored snapshot keeps
+        // the engine it was taken with.
+        ("io_engine", json!("Async")),
     ]);
     if let Some(rate) = input.disk_rate {
         drive.insert("rate_limiter".into(), super::token_buckets(&rate));

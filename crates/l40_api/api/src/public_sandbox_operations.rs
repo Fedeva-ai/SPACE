@@ -502,6 +502,20 @@ impl CreateSandboxOperationExecutor {
                 ));
             }
             let lifecycle = existing.lifecycle.parse::<SandboxLifecycle>()?;
+            // Cluster creates insert their row as `creating`; it is `created`
+            // with no node only after the node rolled the activation back
+            // (`converge_activation_rollback`, e.g. when its memory admission
+            // refused the VM while deleted sandboxes were still being torn
+            // down). Reporting that as success left the sandbox in
+            // `creating` for good: nothing starts a `created` row, the
+            // transient sweeper skips it and a later start gets no session
+            // route. Fail the create so the caller deletes and creates again.
+            if matches!(lifecycle, SandboxLifecycle::Created)
+                && existing.active_node_id.is_none()
+                && payload.pool_claim.is_none()
+            {
+                return Err(CreateSandboxExecutionError::RolledBack);
+            }
             ensure_existing_row_confirms_create(existing.active_node_id, lifecycle)?;
             return Ok(create_success_result(
                 payload.sandbox_id,
@@ -1389,6 +1403,10 @@ enum CreateSandboxExecutionError {
         "sandbox create's existing row in lifecycle '{0}' does not confirm create success; retrying"
     )]
     ExistingRowNotCreateSuccess(SandboxLifecycle),
+    #[error(
+        "the node rolled this create back before the sandbox started; delete the sandbox and create it again"
+    )]
+    RolledBack,
     #[error("unknown sandbox lifecycle: {0}")]
     UnknownLifecycle(#[from] SandboxLifecycleParseError),
     #[error("database error: {0}")]
@@ -1423,6 +1441,18 @@ impl CreateSandboxExecutionError {
                 PublicOperationExecutionResult::retry(
                     Self::ExistingRowNotCreateSuccess(lifecycle).to_string(),
                     CREATE_RETRY_AFTER,
+                )
+            }
+            Self::RolledBack => {
+                tracing::warn!(
+                    operation_id = %operation.id,
+                    sandbox_id = operation_sandbox_id(operation),
+                    "create_sandbox operation's activation was rolled back; failing it"
+                );
+                PublicOperationExecutionResult::failed(
+                    "sandbox create failed",
+                    PublicErrorCode::OperationFailed,
+                    terminal_error_json(operation, self.to_string()),
                 )
             }
             Self::Sql(error) => {

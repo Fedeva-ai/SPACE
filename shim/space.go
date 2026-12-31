@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	mathrand "math/rand/v2"
 	"net"
 	"os"
 	"os/exec"
@@ -1415,6 +1416,14 @@ const (
 	createRequiredEnvironmentCapability = "space.sandbox-manager.capability.create-required-environment.v1"
 )
 
+const (
+	// The longest a capability check takes, its retries included.
+	capabilityCheckWait = 5 * time.Second
+	// The shortest wait before a rate-limited check is made again; the
+	// longest is twice that, so that a burst spreads out.
+	capabilityCheckRetry = 50 * time.Millisecond
+)
+
 // Probe the same connection used by Start, without caching across reconnects.
 // An old worker would otherwise accept Start and silently discard its policy.
 func requireActivationPolicySupport(ctx context.Context, connection io.Closer) error {
@@ -1436,11 +1445,21 @@ func requireSandboxManagerCapability(ctx context.Context, connection io.Closer, 
 	if !ok {
 		return status.Errorf(codes.Internal, "sandbox-manager connection cannot check support for %s", what)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, capabilityCheckWait)
 	defer cancel()
-	response, err := healthpb.NewHealthClient(channel).Check(ctx, &healthpb.HealthCheckRequest{
-		Service: service,
-	})
+	client := healthpb.NewHealthClient(channel)
+	var response *healthpb.HealthCheckResponse
+	var err error
+	for {
+		response, err = client.Check(ctx, &healthpb.HealthCheckRequest{Service: service})
+		// sandbox-manager answers only so many health checks a second. When
+		// many sandboxes start at once some are refused, by milliseconds. Left
+		// to the kubelet, the retry of the whole pod sandbox takes over 10 s.
+		if status.Code(err) != codes.ResourceExhausted ||
+			sleepContext(ctx, capabilityCheckRetry+mathrand.N(capabilityCheckRetry)) != nil {
+			break
+		}
+	}
 	if err != nil {
 		return status.Errorf(codes.Unavailable, "sandbox-manager support for %s: %v", what, err)
 	}

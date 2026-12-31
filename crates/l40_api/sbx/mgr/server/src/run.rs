@@ -97,6 +97,20 @@ impl Drop for ServerExitGuard {
     }
 }
 
+/// The usual limits, but with room for the health checks of many starts. Each
+/// start asks for one or two (the shim's capability checks), all from one peer,
+/// so the usual five a second refused the sixth sandbox that woke at once, and
+/// the kubelet only tried it again over 10 s later.
+fn sandbox_server_rate_limits() -> pplx_space_grpc_rate_limiter::GrpcRateLimiterConfig {
+    use pplx_space_grpc_rate_limiter::{GrpcRateLimiterConfig, GrpcRateLimiterLimits};
+    GrpcRateLimiterConfig::enforce(SERVICE_NAME)
+        .with_default_limits(GrpcRateLimiterLimits::conservative_worker_default())
+        .with_health_check_limits(
+            GrpcRateLimiterLimits::conservative_health_default()
+                .with_max_requests_per_peer(100, Duration::from_secs(1)),
+        )
+}
+
 fn spawn_supervised_server(
     name: &'static str,
     shutdown: &CancellationToken,
@@ -1073,11 +1087,9 @@ pub async fn run(
                 rpc_drain_token.clone(),
                 active_response_streams.clone(),
             ))
-            .layer(
-                pplx_space_grpc_rate_limiter::conservative_uds_grpc_rate_limiter_layer(
-                    SERVICE_NAME,
-                ),
-            )
+            .layer(pplx_space_grpc_rate_limiter::grpc_rate_limiter_layer(
+                sandbox_server_rate_limits(),
+            ))
             .layer(pplx_space_grpc_server::grpc_trace_layer())
             .layer(service.restart_admission_layer())
             .add_service(health_service)

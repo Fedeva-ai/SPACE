@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	taskAPI "github.com/containerd/containerd/api/runtime/task/v3"
 	pb "github.com/perplexityai/SPACE/shim/proto/sandbox/manager/v1"
@@ -22,12 +23,17 @@ type activationPolicyClient struct {
 	installedSeconds int64
 	runningSeconds   int64
 	supportsPolicy   bool
+	rateLimited      int // health checks to refuse before answering
 }
 
 func (c *activationPolicyClient) Close() error { return nil }
 func (c *activationPolicyClient) Invoke(_ context.Context, method string, request, response any, _ ...grpc.CallOption) error {
 	if method != healthpb.Health_Check_FullMethodName || request.(*healthpb.HealthCheckRequest).Service != "space.sandbox-manager.capability.activation-policy.v1" {
 		return status.Error(codes.Unimplemented, "unexpected health request")
+	}
+	if c.rateLimited > 0 {
+		c.rateLimited--
+		return status.Error(codes.ResourceExhausted, "UDS gRPC request-rate limit exceeded; retry_after_ms=14")
 	}
 	if !c.supportsPolicy {
 		return status.Error(codes.NotFound, "unknown capability")
@@ -107,5 +113,19 @@ func TestActivationConsumesCurrentPolicy(t *testing.T) {
 				t.Fatalf("activated with policy %ds, want %ds", client.runningSeconds, tc.wantSeconds)
 			}
 		})
+	}
+}
+
+func TestCapabilityCheckOutlivesARateLimit(t *testing.T) {
+	client := &activationPolicyClient{supportsPolicy: true, rateLimited: 3}
+	if err := requireActivationPolicySupport(context.Background(), client); err != nil || client.rateLimited != 0 {
+		t.Fatalf("got %v with %d refusals left, want the answer after the refusals", err, client.rateLimited)
+	}
+	// The caller's deadline ends the retries, with an error it may retry.
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	client.rateLimited = 1000
+	if err := requireActivationPolicySupport(ctx, client); status.Code(err) != codes.Unavailable {
+		t.Fatalf("got %v, want Unavailable", err)
 	}
 }

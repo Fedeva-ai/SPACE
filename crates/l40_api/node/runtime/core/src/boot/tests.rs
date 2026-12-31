@@ -84,7 +84,7 @@ fn cold_boot_adapters_preserve_resources_and_choose_their_device_model() {
             &json!({ "bandwidth": { "size": 1_048_576, "refill_time": 1000 }, "ops": { "size": 100, "refill_time": 1000 } })
         );
         let args = args.as_str().unwrap();
-        assert!(args.contains("root=/dev/vda"));
+        assert!(args.contains("root=/dev/vda rootflags=noinit_itable "));
         assert!(
             !args.contains("clocksource=kvm-clock"),
             "ARM guest must choose its own clock"

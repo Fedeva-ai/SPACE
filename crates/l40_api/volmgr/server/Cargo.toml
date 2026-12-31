@@ -51,7 +51,7 @@ pplx-space-common-grpc = { workspace = true }
 pplx-space-cpu-admission = { workspace = true }
 pplx-space-aes-gcm-stream = { workspace = true }
 pplx-space-reflink = { workspace = true }
-pplx-space-sparse-file = { workspace = true, features = ["sparse-read"] }
+pplx-space-sparse-file = { workspace = true, features = ["extent"] }
 pplx-space-grpc-rate-limiter = { workspace = true }
 pplx-space-grpc-server = { workspace = true }
 pplx-space-local-health = { workspace = true }

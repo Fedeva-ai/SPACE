@@ -3,6 +3,7 @@
 //! slot, and holds codec admission whenever encoding can run.
 
 use std::io;
+use std::os::unix::fs::FileExt;
 use std::time::Duration;
 
 use crate::metrics::{StreamPushPhase, stream_push_payload, stream_push_producer};
@@ -15,6 +16,7 @@ use tokio::io::AsyncWrite;
 use super::*;
 
 mod btrfs;
+mod holes;
 
 const MIB: usize = 1024 * 1024;
 const PART_BYTES: usize = 64 * MIB;
@@ -276,7 +278,7 @@ fn compression_source(
             // before crossing the blocking/async bridge; otherwise each zstd
             // block can wake the uploader for just a handful of bytes.
             let mut buffered = std::io::BufWriter::with_capacity(PIPE_BYTES, &mut output);
-            zstd::stream::copy_encode(&mut input, &mut buffered, ZSTD_LEVEL)
+            holes::encode(&mut input, size, &mut buffered)
                 .and_then(|()| buffered.flush())
                 .and_then(|()| {
                     if input.consumed == size {
@@ -327,7 +329,8 @@ impl Read for SourceReader {
         if self.cancellation.is_cancelled() {
             return Err(io::Error::other("snapshot compression cancelled"));
         }
-        let n = self.file.read(buf)?;
+        // Positional, because looking for holes moves the descriptor's cursor.
+        let n = self.file.read_at(buf, self.consumed)?;
         self.consumed += n as u64;
         // This immutable staged inode is read once per attempt. Release clean
         // pages behind the encoder without evicting its unread input. Retrying

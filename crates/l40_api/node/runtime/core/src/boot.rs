@@ -108,8 +108,12 @@ fn command_line(input: &GuestBoot<'_>, devices: &str, uart: &str, console: &str)
     } else {
         String::new()
     };
+    // Growing a root disk leaves its new inode tables unwritten, and ext4 then
+    // zeroes them from the running guest: 496 MB for 32 GiB. The grown part of
+    // the image is a hole and reads as zeros already. Those writes would land in
+    // the sandbox's encrypted COW, as data every suspend stores.
     format!(
-        "reboot=k panic=1 {devices} rw root=/dev/vda{build}{clock} transparent_hugepage=never{uart}{console} ip={GUEST_LINK_GUEST}::{GUEST_LINK_GATEWAY}:{GUEST_LINK_NETMASK}:instance:{PRIMARY_INTERFACE}:off"
+        "reboot=k panic=1 {devices} rw root=/dev/vda rootflags=noinit_itable{build}{clock} transparent_hugepage=never{uart}{console} ip={GUEST_LINK_GUEST}::{GUEST_LINK_GATEWAY}:{GUEST_LINK_NETMASK}:instance:{PRIMARY_INTERFACE}:off"
     )
 }
 
